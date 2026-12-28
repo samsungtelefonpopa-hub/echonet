@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EchoNet</title>
+  <link rel="stylesheet" href="style.css"><script src="errors.js"></script>
+</head>
+<body class="web">
+  <form id="login" hidden>
+    <h1>EchoNet</h1>
+    <input id="user" placeholder="username@sip2sip.info" autocapitalize="none" required>
+    <input id="pass" type="password" placeholder="Пароль" required>
+    <button>Войти</button>
+  </form>
+  <main id="app" hidden>
+    <aside>
+      <header><div><h2>EchoNet</h2><small id="status">Подключение…</small></div><button id="logout" class="tonal">Выйти</button></header>
+      <nav id="contacts"></nav>
+      <button id="new" class="fab">＋ Контакт</button>
+    </aside>
+    <section>
+      <header>
+        <button id="back" class="icon">←</button><h3 id="title">Выберите чат</h3>
+        <button id="rename" class="icon" title="Переименовать">✏️</button>
+        <button id="audio" class="icon" title="Звонок">📞</button>
+        <button id="video" class="icon" title="Видеозвонок">🎥</button>
+      </header>
+      <div id="messages"></div>
+      <form id="send"><input id="text" placeholder="Сообщение" autocomplete="off" required><button>➤</button></form>
+    </section>
+  </main>
+  <dialog id="contact">
+    <form method="dialog">
+      <h3>Контакт</h3>
+      <input id="cUri" placeholder="Адрес: user@sip2sip.info" autocapitalize="none" required>
+      <input id="cName" placeholder="Как записать">
+      <div class="row"><button value="cancel" class="tonal" formnovalidate>Отмена</button><button value="ok">Сохранить</button></div>
+    </form>
+  </dialog>
+  <div id="call" hidden>
+    <video id="remote" autoplay playsinline></video>
+    <video id="local" autoplay playsinline muted></video>
+    <h2 id="callName"></h2><p id="callState"></p>
+    <div class="row"><button id="answer">Ответить</button><button id="hangup" class="danger">Завершить</button></div>
+  </div>
+  <script src="bundle.js"></script><script src="echo.js"></script>
+</body>
+</html>
