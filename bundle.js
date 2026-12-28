@@ -33944,9 +33944,13 @@ ${encryptedMessage}`;
       init_buffer2();
       init_process2();
       init_sylkrtc();
-      var SERVER = "wss://webrtc-gateway.sipthor.net:9999/webrtcgateway/ws";
+      var SIP = "wss://webrtc-gateway.sipthor.net:9999/webrtcgateway/ws";
+      var API = "https://echonet.samsungtelefonpopa.workers.dev";
       var pcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+      var MEDIA = /^echo:(img|round):([a-f0-9]{32}\.(?:jpg|png|webp|webm|mp4))$/;
+      var GIFTS = [["\u{1F339}", 10], ["\u{1F9F8}", 25], ["\u{1F382}", 50], ["\u{1F48E}", 100]];
       var $2 = (id2) => document.getElementById(id2);
+      var el2 = (tag, props = {}) => Object.assign(document.createElement(tag), props);
       var load = (k2, d2) => JSON.parse(localStorage.getItem(k2)) ?? d2;
       var save = (k2, v2) => localStorage.setItem(k2, JSON.stringify(v2));
       var status = (t2) => $2("status").textContent = t2;
@@ -33954,19 +33958,66 @@ ${encryptedMessage}`;
         a2 = a2.trim().toLowerCase();
         return a2.includes("@") ? a2 : a2 + "@sip2sip.info";
       };
+      var run = (f2) => async (...a2) => {
+        try {
+          await f2(...a2);
+        } catch (e2) {
+          alert(e2.message);
+        }
+      };
       var creds = load("creds", null);
       var account = null;
       var peer = null;
       var chats = {};
       var names = {};
+      var profiles = {};
       var call = null;
       var stream = null;
       var wantVideo = false;
-      var nameOf = (uri) => names[uri] || uri;
+      var recorder = null;
+      var nameOf = (uri) => names[uri] || profiles[uri]?.name || uri;
       var persist = () => {
         save("chats:" + creds.user, chats);
         save("names:" + creds.user, names);
       };
+      async function request(path, options) {
+        try {
+          return await fetch(API + path, options);
+        } catch {
+          throw new Error("\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0438 \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 VPN.");
+        }
+      }
+      async function signIn() {
+        const r2 = await request("/api/login", { method: "POST", body: JSON.stringify(creds) });
+        const j2 = await r2.json();
+        if (!r2.ok) throw new Error(j2.error);
+        localStorage.setItem("token", j2.token);
+      }
+      async function api(path, method = "GET", body, type, retry = true) {
+        if (!localStorage.getItem("token")) await signIn();
+        const headers = { Authorization: localStorage.getItem("token") };
+        if (type) headers["Content-Type"] = type;
+        const r2 = await request(path, { method, body, headers });
+        if (r2.status === 401 && retry) {
+          localStorage.removeItem("token");
+          return api(path, method, body, type, false);
+        }
+        const j2 = await r2.json();
+        if (!r2.ok) throw new Error(j2.error);
+        return j2;
+      }
+      var post = (path, data) => api(path, "POST", JSON.stringify(data), "application/json");
+      var upload = (blob) => api("/api/upload", "POST", blob, blob.type);
+      function loadProfile(uri) {
+        if (uri in profiles) return;
+        profiles[uri] = null;
+        api("/api/profile?user=" + encodeURIComponent(uri)).then((p2) => {
+          if (p2) {
+            profiles[uri] = p2;
+            render();
+          }
+        }).catch(() => delete profiles[uri]);
+      }
       function start() {
         $2("login").hidden = !!creds;
         $2("app").hidden = !creds;
@@ -33974,7 +34025,8 @@ ${encryptedMessage}`;
         chats = load("chats:" + creds.user, {});
         names = load("names:" + creds.user, {});
         render();
-        const conn = createConnection({ server: SERVER });
+        if (!localStorage.getItem("token")) signIn().catch((e2) => alert(e2.message));
+        const conn = createConnection({ server: SIP });
         conn.on("stateChanged", (o2, state) => {
           if (state !== "ready") {
             account = null;
@@ -33998,30 +34050,47 @@ ${encryptedMessage}`;
         });
       }
       function add(who, text2, me2) {
-        (chats[who] ??= []).push({ text: text2, me: me2 });
+        (chats[who] ??= []).push({ text: text2, me: me2, time: Date.now() });
         persist();
         render();
       }
+      function send(text2) {
+        if (!account || !peer) throw new Error("\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0438 \u0438\u043B\u0438 \u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D \u0447\u0430\u0442");
+        account.sendMessage(peer, text2, "text/plain");
+        add(peer, text2, true);
+      }
+      function preview(text2 = "") {
+        const m2 = text2.match(MEDIA);
+        return m2 ? m2[1] === "img" ? "\u{1F4F7} \u0424\u043E\u0442\u043E" : "\u2B55 \u041A\u0440\u0443\u0436\u043E\u043A" : text2;
+      }
+      function bubble(m2) {
+        const d2 = el2("div", { className: m2.me ? "msg me" : "msg" });
+        const media2 = m2.text.match(MEDIA);
+        if (!media2) d2.textContent = m2.text;
+        else if (media2[1] === "img") d2.append(el2("img", { className: "photo", src: `${API}/files/${media2[2]}` }));
+        else d2.append(el2("video", { className: "round", src: `${API}/files/${media2[2]}`, controls: true, playsInline: true }));
+        if (m2.time) d2.append(el2("time", { textContent: new Date(m2.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }));
+        return d2;
+      }
       function render() {
-        $2("contacts").replaceChildren(...Object.keys(chats).map((uri) => {
-          const b2 = document.createElement("button");
-          const avatar = document.createElement("b");
-          avatar.dataset.uri = uri;
-          const label = document.createElement("span");
-          avatar.textContent = nameOf(uri)[0].toUpperCase();
-          label.textContent = nameOf(uri);
-          b2.append(avatar, label);
-          b2.className = uri === peer ? "active" : "";
-          b2.onclick = () => openChat(uri);
-          return b2;
+        const query = $2("search").value.toLowerCase();
+        const last = (uri) => chats[uri].at(-1)?.time ?? 0;
+        $2("contacts").replaceChildren(...Object.keys(chats).filter((uri) => (nameOf(uri) + uri).toLowerCase().includes(query)).sort((a2, b2) => last(b2) - last(a2)).map((uri) => {
+          loadProfile(uri);
+          const row = el2("button", { className: uri === peer ? "active" : "", onclick: () => openChat(uri) });
+          const avatar = el2("b", { textContent: nameOf(uri)[0].toUpperCase() });
+          const file = profiles[uri]?.avatar;
+          if (/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(file)) {
+            avatar.textContent = "";
+            avatar.style.background = `url(${API}/files/${file}) center/cover`;
+          }
+          const label = el2("span", { textContent: nameOf(uri) });
+          label.append(el2("small", { textContent: preview(chats[uri].at(-1)?.text) }));
+          row.append(avatar, label);
+          return row;
         }));
         $2("title").textContent = peer ? nameOf(peer) : "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0447\u0430\u0442";
-        $2("messages").replaceChildren(...(chats[peer] ?? []).map((m2) => {
-          const d2 = document.createElement("div");
-          d2.className = m2.me ? "msg me" : "msg";
-          d2.textContent = m2.text;
-          return d2;
-        }));
+        $2("messages").replaceChildren(...(chats[peer] ?? []).map(bubble));
         $2("messages").scrollTop = $2("messages").scrollHeight;
       }
       function openChat(uri) {
@@ -34037,6 +34106,40 @@ ${encryptedMessage}`;
         $2("cName").value = names[uri] ?? "";
         $2("contact").returnValue = "";
         $2("contact").showModal();
+      }
+      function show(title3, items) {
+        const box = el2("div");
+        box.append(el2("h3", { textContent: title3 }), ...items.map(([text2, action]) => el2("button", { textContent: text2, onclick: run(async () => {
+          $2("menu").close();
+          await action?.();
+        }) })));
+        $2("menu").replaceChildren(box);
+        $2("menu").showModal();
+      }
+      async function gems() {
+        const g2 = await api("/api/gems");
+        const items = g2.gifts.map((x2) => [`${x2.gift} \u043E\u0442 ${nameOf(x2.from)}`]);
+        if (g2.admin) items.unshift(["\u2795 \u0412\u044B\u0434\u0430\u0442\u044C \u043A\u0430\u043C\u043D\u0438", async () => {
+          const to2 = prompt("\u041A\u043E\u043C\u0443 (user@sip2sip.info)");
+          const amount = Number(prompt("\u0421\u043A\u043E\u043B\u044C\u043A\u043E"));
+          if (to2 && amount) {
+            await post("/api/grant", { to: full(to2), amount });
+            alert("\u0412\u044B\u0434\u0430\u043D\u043E");
+          }
+        }]);
+        show(`\u{1F48E} \u041A\u0430\u043C\u043D\u0438: ${g2.balance}`, items);
+      }
+      async function editProfile() {
+        const p2 = await api("/api/profile?user=" + encodeURIComponent(creds.user));
+        $2("pName").value = p2?.name ?? "";
+        $2("pAva").value = "";
+        $2("profile").returnValue = "";
+        $2("profile").showModal();
+      }
+      function logout() {
+        localStorage.removeItem("token");
+        localStorage.removeItem("creds");
+        location.reload();
       }
       function watch(c2, uri, text2) {
         call = c2;
@@ -34075,25 +34178,82 @@ ${encryptedMessage}`;
           alert("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C: " + e2.message);
         }
       }
-      $2("answer").onclick = async () => {
-        const c2 = call;
-        $2("answer").hidden = true;
-        try {
-          const localStream = await media(wantVideo);
-          if (call !== c2) return localStream.getTracks().forEach((t2) => t2.stop());
-          c2.answer({ localStream, pcConfig });
-        } catch (e2) {
-          c2.terminate();
-          endCall();
-          alert("\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u043C\u0438\u043A\u0440\u043E\u0444\u043E\u043D\u0443 \u0438\u043B\u0438 \u043A\u0430\u043C\u0435\u0440\u0435");
-        }
+      async function recordRound() {
+        if (recorder) return recorder.stop();
+        if (!peer) return;
+        const to2 = peer;
+        const cam = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: 480, height: 480 } });
+        const view = el2("video", { className: "round preview", muted: true, srcObject: cam, autoplay: true });
+        document.body.append(view);
+        const chunks = [];
+        const rec = recorder = new MediaRecorder(cam, { videoBitsPerSecond: 6e5 });
+        rec.ondataavailable = (e2) => chunks.push(e2.data);
+        rec.onstop = run(async () => {
+          cam.getTracks().forEach((t2) => t2.stop());
+          view.remove();
+          recorder = null;
+          $2("round").textContent = "\u2B55";
+          const { name: name2 } = await upload(new Blob(chunks, { type: rec.mimeType.split(";")[0] }));
+          peer = to2;
+          send(`echo:round:${name2}`);
+        });
+        rec.start();
+        $2("round").textContent = "\u23F9";
+        setTimeout(() => rec.state === "recording" && rec.stop(), 6e4);
+      }
+      $2("login").onsubmit = (e2) => {
+        e2.preventDefault();
+        creds = { user: full($2("user").value), pass: $2("pass").value };
+        save("creds", creds);
+        localStorage.removeItem("token");
+        start();
       };
-      $2("hangup").onclick = () => {
-        call?.terminate();
-        endCall();
+      $2("send").onsubmit = run(async (e2) => {
+        e2.preventDefault();
+        const text2 = $2("text").value.trim();
+        if (!text2) return;
+        send(text2);
+        $2("text").value = "";
+      });
+      $2("menuBtn").onclick = () => show(creds.user, [
+        ["\u{1F464} \u041C\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C", editProfile],
+        ["\u2795 \u041D\u043E\u0432\u044B\u0439 \u043A\u043E\u043D\u0442\u0430\u043A\u0442", () => editContact("")],
+        ["\u{1F48E} \u041A\u0430\u043C\u043D\u0438 \u0438 \u043F\u043E\u0434\u0430\u0440\u043A\u0438", gems],
+        ["\u{1F6AA} \u0412\u044B\u0439\u0442\u0438", logout]
+      ]);
+      $2("menu").onclick = (e2) => e2.target === $2("menu") && $2("menu").close();
+      $2("gift").onclick = () => {
+        if (!peer) return;
+        const to2 = peer;
+        show("\u041F\u043E\u0434\u0430\u0440\u0438\u0442\u044C", GIFTS.map(([gift, price]) => [`${gift} \u0437\u0430 ${price}`, async () => {
+          await post("/api/gift", { to: to2, gift });
+          peer = to2;
+          send(`\u{1F381} \u0412\u0430\u043C \u043F\u043E\u0434\u0430\u0440\u043E\u043A: ${gift}`);
+        }]));
       };
-      $2("audio").onclick = () => startCall(false);
-      $2("video").onclick = () => startCall(true);
+      $2("profile").onclose = run(async () => {
+        if ($2("profile").returnValue !== "ok") return;
+        const file = $2("pAva").files[0];
+        const avatar = file ? (await upload(file)).name : null;
+        profiles[creds.user] = await post("/api/profile", { name: $2("pName").value, avatar });
+        alert("\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E");
+      });
+      $2("delete").onclick = run(async () => {
+        if (!confirm("\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0438 \u0432\u0430\u0448\u0438 \u0444\u0430\u0439\u043B\u044B?")) return;
+        await api("/api/profile", "DELETE");
+        logout();
+      });
+      $2("photo").onclick = () => peer && $2("file").click();
+      $2("file").onchange = run(async () => {
+        const file = $2("file").files[0], to2 = peer;
+        $2("file").value = "";
+        if (!file) return;
+        const { name: name2 } = await upload(file);
+        peer = to2;
+        send(`echo:img:${name2}`);
+      });
+      $2("round").onclick = run(recordRound);
+      $2("search").oninput = render;
       $2("new").onclick = () => editContact("");
       $2("rename").onclick = () => peer && editContact(peer);
       $2("contact").onclose = () => {
@@ -34102,24 +34262,25 @@ ${encryptedMessage}`;
         names[uri] = $2("cName").value.trim();
         openChat(uri);
       };
-      $2("login").onsubmit = (e2) => {
-        e2.preventDefault();
-        creds = { user: full($2("user").value), pass: $2("pass").value };
-        save("creds", creds);
-        start();
-      };
-      $2("send").onsubmit = (e2) => {
-        e2.preventDefault();
-        if (!account || !peer) return;
-        const text2 = $2("text").value;
-        account.sendMessage(peer, text2, "text/plain");
-        add(peer, text2, true);
-        e2.target.reset();
-      };
       $2("back").onclick = () => $2("app").classList.remove("open");
-      $2("logout").onclick = () => {
-        localStorage.removeItem("creds");
-        location.reload();
+      $2("audio").onclick = () => startCall(false);
+      $2("video").onclick = () => startCall(true);
+      $2("hangup").onclick = () => {
+        call?.terminate();
+        endCall();
+      };
+      $2("answer").onclick = async () => {
+        const c2 = call;
+        $2("answer").hidden = true;
+        try {
+          const localStream = await media(wantVideo);
+          if (call !== c2) return localStream.getTracks().forEach((t2) => t2.stop());
+          c2.answer({ localStream, pcConfig });
+        } catch {
+          c2.terminate();
+          endCall();
+          alert("\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u043C\u0438\u043A\u0440\u043E\u0444\u043E\u043D\u0443 \u0438\u043B\u0438 \u043A\u0430\u043C\u0435\u0440\u0435");
+        }
       };
       start();
     }

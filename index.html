@@ -15,35 +15,50 @@
   </form>
   <main id="app" hidden>
     <aside>
-      <header><div><h2>EchoNet</h2><small id="status">Подключение…</small></div><button id="logout" class="tonal">Выйти</button></header>
+      <header><button id="menuBtn" class="icon">☰</button><div><h2>EchoNet</h2><small id="status">Подключение…</small></div></header>
+      <input id="search" placeholder="🔍 Поиск">
       <nav id="contacts"></nav>
-      <button id="new" class="fab">＋ Контакт</button>
+      <button id="new" class="fab">✏️</button>
     </aside>
     <section>
       <header>
         <button id="back" class="icon">←</button><h3 id="title">Выберите чат</h3>
-        <button id="rename" class="icon" title="Переименовать">✏️</button>
-        <button id="audio" class="icon" title="Звонок">📞</button>
-        <button id="video" class="icon" title="Видеозвонок">🎥</button>
+        <button id="gift" class="icon">🎁</button><button id="rename" class="icon">✏️</button>
+        <button id="audio" class="icon">📞</button><button id="video" class="icon">🎥</button>
       </header>
       <div id="messages"></div>
-      <form id="send"><input id="text" placeholder="Сообщение" autocomplete="off" required><button>➤</button></form>
+      <form id="send">
+        <button type="button" id="photo" class="icon">📎</button>
+        <input id="text" placeholder="Сообщение" autocomplete="off">
+        <button type="button" id="round" class="icon">⭕</button>
+        <button>➤</button>
+      </form>
     </section>
   </main>
+  <dialog id="menu" class="drawer"></dialog>
   <dialog id="contact">
     <form method="dialog">
       <h3>Контакт</h3>
-      <input id="cUri" placeholder="Адрес: user@sip2sip.info" autocapitalize="none" required>
+      <input id="cUri" placeholder="user@sip2sip.info" autocapitalize="none" required>
       <input id="cName" placeholder="Как записать">
-      <div class="row"><button value="cancel" class="tonal" formnovalidate>Отмена</button><button value="ok">Сохранить</button></div>
+      <div class="row"><button value="cancel" formnovalidate>Отмена</button><button value="ok">Сохранить</button></div>
     </form>
   </dialog>
+  <dialog id="profile">
+    <form method="dialog">
+      <h3>Мой профиль</h3>
+      <input id="pName" placeholder="Имя">
+      <input id="pAva" type="file" accept="image/png,image/jpeg,image/webp">
+      <div class="row"><button type="button" id="delete" class="danger">Удалить</button><button value="cancel">Отмена</button><button value="ok">Сохранить</button></div>
+    </form>
+  </dialog>
+  <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
     <h2 id="callName"></h2><p id="callState"></p>
     <div class="row"><button id="answer">Ответить</button><button id="hangup" class="danger">Завершить</button></div>
   </div>
-  <script src="bundle.js"></script><script src="echo.js"></script>
+  <script src="bundle.js"></script>
 </body>
 </html>
